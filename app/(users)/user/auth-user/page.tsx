@@ -15,6 +15,10 @@ import {
 
 type AuthPurpose = "login" | "signup";
 
+const isDevelopmentOtpEnabled =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_ENABLE_PREVIEW_DEV_OTP === "true";
+
 interface OtpRequestResponse {
     success: boolean;
     message: string;
@@ -73,7 +77,7 @@ const Page = () => {
             );
 
             const developmentOtp =
-                process.env.NODE_ENV === "development" &&
+                isDevelopmentOtpEnabled &&
                 /^\d{6}$/.test(response.developmentOtp ?? "")
                     ? response.developmentOtp
                     : null;

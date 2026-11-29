@@ -137,7 +137,9 @@ export async function POST(request: NextRequest) {
                 message:
                     "OTP generated. Check the server terminal during development.",
                 expiresIn: 300,
-                ...(process.env.NODE_ENV === "development"
+                ...(process.env.NODE_ENV === "development" ||
+                (process.env.VERCEL_ENV === "preview" &&
+                    process.env.NEXT_PUBLIC_ENABLE_PREVIEW_DEV_OTP === "true")
                     ? { developmentOtp: otp }
                     : {}),
             },

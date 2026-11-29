@@ -17,6 +17,10 @@ import {
     type UserOtpVerifyInput,
 } from "@/app/api/lib/validations/user";
 
+const isDevelopmentOtpEnabled =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_ENABLE_PREVIEW_DEV_OTP === "true";
+
 /* ---------- inline icons (no extra dependency) ---------- */
 const svgBase = {
     xmlns: "http://www.w3.org/2000/svg",
@@ -100,7 +104,7 @@ const Page = () => {
             });
         }
 
-        if (process.env.NODE_ENV === "development") {
+        if (isDevelopmentOtpEnabled) {
             const savedOtp = sessionStorage.getItem("development_otp") ?? "";
             if (/^\d{6}$/.test(savedOtp)) {
                 setDevelopmentOtp(savedOtp);
@@ -318,7 +322,7 @@ const Page = () => {
                                 />
                             </div>
 
-                            {process.env.NODE_ENV === "development" &&
+                            {isDevelopmentOtpEnabled &&
                                 developmentOtp && (
                                     <p
                                         role="status"
