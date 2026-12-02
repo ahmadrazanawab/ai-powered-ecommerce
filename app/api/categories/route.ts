@@ -4,11 +4,21 @@ import { db } from "@/app/api/lib/db";
 import { categorySchema } from "@/app/api/lib/schema/category-schema";
 import { categoryValidation } from "@/app/api/lib/validations/category-validation";
 import { verifyAdminToken } from "@/app/api/auth/admin/verify-token";
-import { uploadImageToCloudinary } from "@/app/api/lib/cloudinary";
+import {
+    CategoryImageStorageError,
+    CategoryImageValidationError,
+    cleanupCategoryImage,
+    uploadCategoryImage,
+} from "@/app/api/lib/category-image-storage";
 
 import { eq, or } from "drizzle-orm";
 
+export const runtime = "nodejs";
+
 export async function POST(request: NextRequest) {
+    let uploadedImage: { url: string; publicId: string } | null = null;
+    let categoryCreated = false;
+
     try {
         // 1. Verify admin JWT
         const auth = await verifyAdminToken(request);
@@ -36,18 +46,18 @@ export async function POST(request: NextRequest) {
         const name = formData.get("name");
         const slug = formData.get("slug");
         const description = formData.get("description");
-        const image = formData.get("image");
+        const imageEntry = formData.get("image");
+        let image: File | null = null;
 
-        // 4. Upload category image to Cloudinary
-        let imageUrl: string | null = null;
+        if (imageEntry !== null) {
+            if (!(imageEntry instanceof File)) {
+                return NextResponse.json(
+                    { success: false, message: "Category image must be a file" },
+                    { status: 400 }
+                );
+            }
 
-        if (image instanceof File && image.size > 0) {
-            const uploadedImage = await uploadImageToCloudinary(
-                image,
-                "aiecommerce/categories"
-            );
-
-            imageUrl = uploadedImage.url;
+            image = imageEntry;
         }
 
         // 5. Validate with Zod
@@ -55,7 +65,6 @@ export async function POST(request: NextRequest) {
             name,
             slug,
             description: description || undefined,
-            imageUrl: imageUrl || undefined,
         });
 
         if (!result.success) {
@@ -112,16 +121,26 @@ export async function POST(request: NextRequest) {
         }
 
         // 7. Insert category
+        if (image) {
+            uploadedImage = await uploadCategoryImage(image);
+        }
+
         const [category] = await db
             .insert(categorySchema)
             .values({
                 name: categoryName,
                 slug: categorySlug,
                 description: categoryDescription || null,
-                imageUrl,
+                imageUrl: uploadedImage?.url ?? null,
                 createdBy: auth.payload.adminId,
             })
             .returning();
+
+        if (!category) {
+            throw new Error("Category could not be created");
+        }
+
+        categoryCreated = true;
 
         // 8. Return response
         return NextResponse.json(
@@ -134,6 +153,24 @@ export async function POST(request: NextRequest) {
         );
     } catch (error) {
         console.error("CREATE_CATEGORY_ERROR:", error);
+
+        if (uploadedImage && !categoryCreated) {
+            await cleanupCategoryImage(uploadedImage.publicId);
+        }
+
+        if (error instanceof CategoryImageValidationError) {
+            return NextResponse.json(
+                { success: false, message: error.message },
+                { status: 400 }
+            );
+        }
+
+        if (error instanceof CategoryImageStorageError) {
+            return NextResponse.json(
+                { success: false, message: error.message },
+                { status: 502 }
+            );
+        }
 
         return NextResponse.json(
             {
@@ -150,7 +187,7 @@ export async function POST(request: NextRequest) {
 
 
 // GET all categories
-export async function GET(_req: NextRequest) {
+export async function GET() {
     try {
         const getCategories = await db
             .select({

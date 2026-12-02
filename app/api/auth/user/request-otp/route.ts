@@ -10,6 +10,10 @@ import { userOtpRequestSchema } from "@/app/api/lib/validations/user";
 import { requireAdmin } from "@/app/api/auth/admin/lib/require-admin";
 export const runtime = "nodejs";
 
+const isDevelopmentOtpEnabled =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_ENABLE_PREVIEW_DEV_OTP === "true";
+
 export async function POST(request: NextRequest) {
     try {
         let body: unknown;
@@ -137,11 +141,7 @@ export async function POST(request: NextRequest) {
                 message:
                     "OTP generated. Check the server terminal during development.",
                 expiresIn: 300,
-                ...(process.env.NODE_ENV === "development" ||
-                (process.env.VERCEL_ENV === "preview" &&
-                    process.env.NEXT_PUBLIC_ENABLE_PREVIEW_DEV_OTP === "true")
-                    ? { developmentOtp: otp }
-                    : {}),
+                ...(isDevelopmentOtpEnabled ? { developmentOtp: otp } : {}),
             },
             { status: 200 }
         );

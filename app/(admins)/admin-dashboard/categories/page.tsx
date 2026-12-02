@@ -10,6 +10,7 @@ import {
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
+import Image from "next/image";
 import { api } from "@/app/lib/axios";
 
 /* ---------- types ---------- */
@@ -48,6 +49,11 @@ const categoryFormSchema = z.object({
 type FormValues = z.infer<typeof categoryFormSchema>;
 
 const MAX_IMAGE_MB = 5;
+const allowedImageTypes = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+]);
 
 const slugify = (value: string) =>
     value
@@ -219,25 +225,33 @@ const CategoryFormModal = ({
     const [image, setImage] = useState<File | null>(null);
     const [localPreview, setLocalPreview] = useState<string | null>(null);
     const [imageError, setImageError] = useState("");
+    const [removeExistingImage, setRemoveExistingImage] = useState(false);
     const [dragging, setDragging] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => {
-        if (!image) {
-            setLocalPreview(null);
-            return;
-        }
-        const url = URL.createObjectURL(image);
-        setLocalPreview(url);
-        return () => URL.revokeObjectURL(url);
-    }, [image]);
+    useEffect(
+        () => () => {
+            if (localPreview) {
+                URL.revokeObjectURL(localPreview);
+            }
+        },
+        [localPreview]
+    );
 
-    const preview = localPreview ?? (isEdit ? category?.imageUrl ?? null : null);
+    const preview = image
+        ? localPreview
+        : isEdit && !removeExistingImage
+          ? category?.imageUrl ?? null
+          : null;
 
     const handleFile = (file: File | undefined) => {
         if (!file) return;
-        if (!file.type.startsWith("image/")) {
-            setImageError("Please choose an image file (JPG, PNG or WebP).");
+        if (file.size === 0) {
+            setImageError("The selected image is empty.");
+            return;
+        }
+        if (!allowedImageTypes.has(file.type)) {
+            setImageError("Only JPEG, PNG, and WebP images are allowed.");
             return;
         }
         if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
@@ -245,13 +259,41 @@ const CategoryFormModal = ({
             return;
         }
         setImageError("");
+        setLocalPreview(URL.createObjectURL(file));
         setImage(file);
+        setRemoveExistingImage(false);
     };
 
     const saveMutation = useMutation({
         mutationFn: async (values: FormValues) => {
-            // Update: the API expects JSON (image cannot be changed here)
             if (category) {
+                if (image || removeExistingImage) {
+                    const formData = new FormData();
+                    formData.append("name", values.name);
+                    formData.append("slug", values.slug);
+
+                    if (values.description?.trim()) {
+                        formData.append(
+                            "description",
+                            values.description.trim()
+                        );
+                    }
+
+                    if (image) {
+                        formData.append("image", image);
+                    }
+
+                    if (removeExistingImage) {
+                        formData.append("removeImage", "true");
+                    }
+
+                    const res = await api.put(
+                        `/api/categories/${category.categoryId}`,
+                        formData
+                    );
+                    return res.data;
+                }
+
                 const res = await api.put(
                     `/api/categories/${category.categoryId}`,
                     {
@@ -308,6 +350,13 @@ const CategoryFormModal = ({
                     });
                     const imgMsg = fieldErrors.imageUrl?.[0];
                     if (imgMsg) setImageError(imgMsg);
+                }
+                const message = error.response?.data?.message;
+                if (
+                    typeof message === "string" &&
+                    /image|file/i.test(message)
+                ) {
+                    setImageError(message);
                 }
             } else {
                 console.error(error);
@@ -441,103 +490,102 @@ const CategoryFormModal = ({
                             </span>
                         </span>
 
-                        {isEdit ? (
-                            <div className="flex items-center gap-4 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70">
-                                <div className="h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-slate-200">
-                                    {preview ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                            src={preview}
-                                            alt={category?.name ?? "Category"}
-                                            className="h-full w-full object-cover"
-                                        />
-                                    ) : (
-                                        <div className="grid h-full w-full place-items-center text-slate-400">
-                                            <Icon name="image" className="h-6 w-6" />
-                                        </div>
-                                    )}
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                                handleFile(e.target.files?.[0]);
+                                e.target.value = "";
+                            }}
+                        />
+
+                        {preview ? (
+                            <div className="relative overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200/70">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={preview}
+                                    alt={
+                                        image
+                                            ? "Selected category image preview"
+                                            : `${category?.name ?? "Category"} image`
+                                    }
+                                    className="h-48 w-full object-cover"
+                                />
+                                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/70 to-transparent p-3">
+                                    <span className="truncate text-xs text-white/90">
+                                        {image?.name ??
+                                            (removeExistingImage
+                                                ? "No image selected"
+                                                : "Current category image")}
+                                    </span>
+                                    <div className="flex shrink-0 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                fileRef.current?.click()
+                                            }
+                                            className="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-white"
+                                        >
+                                            Change
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (image) {
+                                                    setLocalPreview(null);
+                                                    setImage(null);
+                                                    setImageError("");
+                                                } else if (
+                                                    isEdit &&
+                                                    category?.imageUrl
+                                                ) {
+                                                    setRemoveExistingImage(true);
+                                                }
+                                            }}
+                                            className="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-white"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
                                 </div>
-                                <p className="text-sm text-slate-500">
-                                    The current image is kept. Image changes are
-                                    not supported when editing.
-                                </p>
                             </div>
                         ) : (
-                            <>
-                                <input
-                                    ref={fileRef}
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                        handleFile(e.target.files?.[0]);
-                                        e.target.value = "";
-                                    }}
-                                />
-
-                                {preview ? (
-                                    <div className="relative overflow-hidden rounded-2xl ring-1 ring-slate-200/70">
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                            src={preview}
-                                            alt="Selected preview"
-                                            className="h-48 w-full object-cover"
-                                        />
-                                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/70 to-transparent p-3">
-                                            <span className="truncate text-xs text-white/90">
-                                                {image?.name}
-                                            </span>
-                                            <div className="flex gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        fileRef.current?.click()
-                                                    }
-                                                    className="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-white"
-                                                >
-                                                    Change
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setImage(null)}
-                                                    className="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-white"
-                                                >
-                                                    Remove
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={() => fileRef.current?.click()}
-                                        onDragOver={(e) => {
-                                            e.preventDefault();
-                                            setDragging(true);
-                                        }}
-                                        onDragLeave={() => setDragging(false)}
-                                        onDrop={(e) => {
-                                            e.preventDefault();
-                                            setDragging(false);
-                                            handleFile(e.dataTransfer.files?.[0]);
-                                        }}
-                                        className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-10 text-center transition-colors ${dragging
-                                            ? "border-indigo-400 bg-indigo-50"
-                                            : "border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-white"
-                                            }`}
-                                    >
-                                        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-500 ring-1 ring-slate-200">
-                                            <Icon name="image" className="h-6 w-6" />
-                                        </span>
-                                        <span className="text-sm font-medium text-slate-700">
-                                            Click to upload or drag and drop
-                                        </span>
-                                        <span className="text-xs text-slate-400">
-                                            JPG, PNG or WebP, up to {MAX_IMAGE_MB} MB
-                                        </span>
-                                    </button>
+                            <button
+                                type="button"
+                                onClick={() => fileRef.current?.click()}
+                                onDragOver={(e) => {
+                                    e.preventDefault();
+                                    setDragging(true);
+                                }}
+                                onDragLeave={() => setDragging(false)}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    setDragging(false);
+                                    handleFile(e.dataTransfer.files?.[0]);
+                                }}
+                                className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-10 text-center transition-colors ${
+                                    dragging
+                                        ? "border-indigo-400 bg-indigo-50"
+                                        : "border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-white"
+                                }`}
+                            >
+                                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-500 ring-1 ring-slate-200">
+                                    <Icon name="image" className="h-6 w-6" />
+                                </span>
+                                <span className="text-sm font-medium text-slate-700">
+                                    Click to upload or drag and drop
+                                </span>
+                                <span className="text-xs text-slate-400">
+                                    JPG, PNG or WebP, up to {MAX_IMAGE_MB} MB
+                                </span>
+                                {removeExistingImage && (
+                                    <span className="text-xs font-medium text-amber-700">
+                                        The current image will be removed when saved.
+                                    </span>
                                 )}
-                            </>
+                            </button>
                         )}
 
                         {imageError && (
@@ -905,11 +953,11 @@ const Page = () => {
                         >
                             <div className="relative h-44 overflow-hidden bg-gradient-to-br from-slate-900 to-indigo-900">
                                 {category.imageUrl ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
+                                    <Image
                                         src={category.imageUrl}
                                         alt={category.name}
-                                        loading="lazy"
+                                        fill
+                                        sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
                                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                                     />
                                 ) : (

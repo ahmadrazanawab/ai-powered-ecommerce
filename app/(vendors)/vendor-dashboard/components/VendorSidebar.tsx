@@ -43,6 +43,16 @@ export const NAV_ITEMS: NavItem[] = [
         ),
     },
     {
+        label: "Product suggestions",
+        href: `${BASE}/catalog-suggestions`,
+        icon: (
+            <>
+                <path d="M12 5v14M5 12h14" />
+                <circle cx="12" cy="12" r="9" />
+            </>
+        ),
+    },
+    {
         label: "My listings",
         href: `${BASE}/products`,
         icon: (

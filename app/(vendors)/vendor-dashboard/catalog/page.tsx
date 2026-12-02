@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { Plus } from "lucide-react";
 import { api } from "@/app/lib/axios";
 import {
     GemIcon,
@@ -18,6 +19,8 @@ import {
 } from "@/app/components/Shop-ui";
 import CatalogCard, { type CatalogProductI } from "../components/Catalog-card";
 import ListProductModal from "../components/List-product-modal";
+import CatalogSuggestionDialog from "../components/CatalogSuggestionDialog";
+import Link from "next/link";
 
 interface FiltersForm {
     search: string;
@@ -33,6 +36,7 @@ const DEFAULT_FILTERS: FiltersForm = { search: "", categoryId: "" };
 export default function VendorCatalogPage() {
     const [page, setPage] = useState(1);
     const [selected, setSelected] = useState<CatalogProductI | null>(null);
+    const [suggestDialogOpen, setSuggestDialogOpen] = useState(false);
 
     const { register, watch, setValue, reset } = useForm<FiltersForm>({
         defaultValues: DEFAULT_FILTERS,
@@ -127,10 +131,26 @@ export default function VendorCatalogPage() {
                     </p>
                 </div>
 
-                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-slate-950 px-4 py-2 text-xs font-medium text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-                    {catalogPending ? "Loading…" : `${products.length} products`}
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                        href="/vendor-dashboard/catalog-suggestions"
+                        className="inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-200 transition hover:bg-white"
+                    >
+                        Suggestion history
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={() => setSuggestDialogOpen(true)}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-medium text-amber-200 shadow-sm transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Suggest Product
+                    </button>
+                    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-slate-950 px-4 py-2 text-xs font-medium text-amber-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+                        {catalogPending ? "Loading…" : `${products.length} products`}
+                    </span>
+                </div>
             </div>
 
             {/* ================= FILTERS ================= */}
@@ -295,6 +315,12 @@ export default function VendorCatalogPage() {
                     product={selected}
                     categoryName={categoryName.get(selected.categoryId)}
                     onClose={() => setSelected(null)}
+                />
+            )}
+            {suggestDialogOpen && (
+                <CatalogSuggestionDialog
+                    categories={categories}
+                    onClose={() => setSuggestDialogOpen(false)}
                 />
             )}
         </div>

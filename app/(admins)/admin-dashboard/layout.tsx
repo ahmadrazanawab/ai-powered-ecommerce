@@ -33,6 +33,12 @@ const paths = {
             <path d="M12 11v10" />
         </>
     ),
+    suggestions: (
+        <>
+            <path d="M12 5v14M5 12h14" />
+            <circle cx="12" cy="12" r="9" />
+        </>
+    ),
     orders: (
         <>
             <path d="M8 6h13" />
@@ -133,6 +139,11 @@ const navSections: NavSection[] = [
                 label: "Products",
                 href: "/admin-dashboard/products",
                 icon: "products",
+            },
+            {
+                label: "Product suggestions",
+                href: "/admin-dashboard/catalog-suggestions",
+                icon: "suggestions",
             },
             {
                 label: "Invoice tax setup",

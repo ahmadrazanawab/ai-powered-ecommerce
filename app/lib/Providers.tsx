@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "sonner";
 
 export default function Providers({ children }: { children: ReactNode }) {
   // useState keeps ONE QueryClient for the app's lifetime (not recreated on re-render)
@@ -15,5 +16,10 @@ export default function Providers({ children }: { children: ReactNode }) {
       })
   );
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster position="top-right" richColors />
+    </QueryClientProvider>
+  );
 }
