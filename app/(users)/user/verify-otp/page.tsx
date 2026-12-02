@@ -144,9 +144,10 @@ const Page = () => {
 
 
             reset();
-
+            window.location.href = "/user";
             // Redirect after successful verification
-            router.push("/user");
+            // router.push("/user");
+            
             // if (purpose === "signup") {
             //     router.push("/user/login");
             // } else {
